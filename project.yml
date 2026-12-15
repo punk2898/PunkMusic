@@ -12,6 +12,11 @@ targets:
       - path: Sources
       - path: Resources
         buildPhase: resources
+        excludes:
+          - "bin"
+      - path: Resources/bin
+        buildPhase: resources
+        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.punkmusic.mac

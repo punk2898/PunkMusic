@@ -17,18 +17,13 @@
 
 ## 安装
 
-从 [Releases](../../releases) 下载 DMG，拖进「应用程序」。
-
-搜索下载功能依赖 [yt-dlp](https://github.com/yt-dlp/yt-dlp)：
-
-```bash
-brew install yt-dlp
-```
+从 [Releases](../../releases) 下载 DMG，拖进「应用程序」即可——[yt-dlp](https://github.com/yt-dlp/yt-dlp) 与 ffmpeg 已内置，零依赖。
 
 ## 从源码构建
 
 ```bash
 brew install xcodegen
+scripts/fetch-vendor.sh   # 拉取内置的 yt-dlp + ffmpeg（universal 二进制，不进 git）
 xcodegen generate
 xcodebuild -project PunkMusic.xcodeproj -scheme PunkMusic -configuration Release build
 ```

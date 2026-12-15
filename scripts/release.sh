@@ -17,6 +17,11 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 echo "▸ 版本 $VERSION，加固签名…"
+# 先签内置二进制（yt-dlp 是 PyInstaller，需要放宽的 entitlements），再签 app 本体
+for bin in "$APP/Contents/Resources/bin/"*(N); do
+  codesign --force --options runtime --timestamp \
+    --entitlements scripts/vendor.entitlements --sign "$IDENTITY" "$bin"
+done
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
 codesign --verify --strict --deep "$APP"
 

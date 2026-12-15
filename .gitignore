@@ -4,3 +4,6 @@ dist/
 Info.plist
 .DS_Store
 xcuserdata/
+
+# 内置二进制（scripts/fetch-vendor.sh 拉取，不进 git）
+Resources/bin/

@@ -26,16 +26,29 @@ final class AcquireService: ObservableObject {
 
     private var searchTask: Process?
 
-    private nonisolated static let toolPaths = ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"]
+    /// app 自带的二进制目录（Resources/bin：yt-dlp + ffmpeg，用户零依赖）
+    private nonisolated static var bundledBin: String? {
+        guard let bin = Bundle.main.resourcePath.map({ $0 + "/bin" }),
+              FileManager.default.isExecutableFile(atPath: bin + "/yt-dlp") else { return nil }
+        return bin
+    }
+
+    private nonisolated static let brewPaths = ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"]
     nonisolated static var ytdlp: String? {
-        toolPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
+        if let bin = bundledBin { return bin + "/yt-dlp" }
+        return brewPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     private nonisolated static func makeProcess(_ args: [String]) -> Process? {
         guard let tool = ytdlp else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
-        p.arguments = args
+        // 自带 ffmpeg 时显式指路（-x / 嵌元数据 / 转封面都靠它）
+        if let bin = bundledBin, FileManager.default.isExecutableFile(atPath: bin + "/ffmpeg") {
+            p.arguments = ["--ffmpeg-location", bin] + args
+        } else {
+            p.arguments = args
+        }
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "")
         p.environment = env

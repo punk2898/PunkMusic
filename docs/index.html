@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PUNK2898 — 私藏音乐，自己做主</title>
+<meta name="description" content="Punk Music：优雅的 Mac 本地音乐播放器。搜歌、试听、下载进私藏，封面墙与歌词，菜单栏卡拉OK歌词，iCloud 多设备同步。">
+<link rel="icon" href="assets/logo.png">
+<meta property="og:title" content="PUNK2898 — 私藏音乐，自己做主">
+<meta property="og:image" content="assets/app.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --base:#0B0E16; --surface:#181B21; --elevated:#23262E;
+  --teal:#348A7F; --teal-hi:#4FD8C4; --orange:#F38B30;
+  --text:#ECEDF2; --dim:rgba(236,237,242,.55); --faint:rgba(236,237,242,.32);
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Syne','PingFang SC',sans-serif;
+  --body:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:var(--base);color:var(--text);font-family:var(--body);
+  overflow-x:hidden;line-height:1.7;
+}
+/* 氛围光 + 颗粒 */
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(900px 600px at 18% -8%, rgba(52,138,127,.20), transparent 60%),
+    radial-gradient(760px 520px at 100% 110%, rgba(243,139,48,.13), transparent 60%);
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:50;pointer-events:none;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+.wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:0 28px}
+
+/* 导航 */
+nav{display:flex;align-items:center;justify-content:space-between;padding:26px 0}
+.mark{display:flex;align-items:center;gap:11px;text-decoration:none}
+.mark img{width:30px;height:30px;border-radius:8px}
+.mark span{font-family:var(--disp);font-weight:800;font-size:15px;letter-spacing:.14em;color:var(--text)}
+nav .gh{
+  font-family:var(--mono);font-size:12.5px;color:var(--dim);text-decoration:none;
+  border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:8px 18px;
+  transition:.25s;
+}
+nav .gh:hover{color:var(--teal-hi);border-color:var(--teal)}
+
+/* 英雄区 */
+.hero{padding:72px 0 30px;text-align:left}
+.kicker{
+  font-family:var(--mono);font-size:12.5px;letter-spacing:.3em;color:var(--teal-hi);
+  display:flex;align-items:center;gap:12px;
+  animation:rise .7s .05s both;
+}
+.kicker::before{content:"";width:34px;height:1px;background:var(--teal)}
+h1{
+  font-family:var(--disp);font-weight:800;
+  font-size:clamp(64px,11.5vw,138px);line-height:.94;letter-spacing:-.015em;
+  margin:22px 0 8px;
+  color:var(--text);
+  text-shadow:4px 4px 0 rgba(243,139,48,.85), 8px 8px 0 rgba(52,138,127,.5);
+  animation:rise .7s .15s both;
+}
+.sub{
+  font-size:clamp(17px,2.2vw,22px);color:var(--dim);max-width:34em;margin:18px 0 6px;
+  animation:rise .7s .25s both;
+}
+.sub b{color:var(--text);font-weight:600}
+.cta{display:flex;flex-wrap:wrap;gap:14px;margin:34px 0 10px;animation:rise .7s .35s both}
+.btn{
+  display:inline-flex;align-items:center;gap:10px;text-decoration:none;
+  font-size:15px;font-weight:600;border-radius:14px;padding:15px 30px;transition:.25s;
+}
+.btn.main{
+  background:var(--orange);color:#1a1006;
+  box-shadow:0 10px 36px rgba(243,139,48,.33);
+}
+.btn.main:hover{transform:translateY(-2px);box-shadow:0 16px 44px rgba(243,139,48,.45)}
+.btn.alt{border:1px solid rgba(255,255,255,.16);color:var(--text)}
+.btn.alt:hover{border-color:var(--teal);color:var(--teal-hi)}
+.req{font-family:var(--mono);font-size:12px;color:var(--faint);animation:rise .7s .4s both}
+.req code{color:var(--teal-hi)}
+
+/* 截图 */
+.shot{position:relative;margin:58px 0 0;animation:rise .9s .5s both}
+.shot::before{
+  content:"";position:absolute;inset:-12% -8% -4%;z-index:-1;filter:blur(60px);opacity:.5;
+  background:radial-gradient(50% 60% at 40% 40%, rgba(52,138,127,.5), transparent 70%),
+             radial-gradient(40% 50% at 75% 70%, rgba(243,139,48,.33), transparent 70%);
+}
+.shot img{
+  width:100%;display:block;border-radius:18px;
+  border:1px solid rgba(255,255,255,.1);
+  box-shadow:0 40px 110px rgba(0,0,0,.65);
+  transform:perspective(1600px) rotateX(2.5deg);
+}
+.shot .tag{
+  position:absolute;top:-15px;right:26px;transform:rotate(3deg);
+  font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;
+  background:var(--teal);color:#06130f;padding:7px 15px;border-radius:4px;
+  box-shadow:0 8px 22px rgba(0,0,0,.4);
+}
+
+/* 跑马灯 */
+.marquee{
+  margin:90px 0 0;border-top:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);
+  overflow:hidden;white-space:nowrap;padding:16px 0;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
+          mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);
+}
+.marquee .inner{display:inline-block;animation:slide 26s linear infinite}
+.marquee span{
+  font-family:var(--mono);font-size:13px;letter-spacing:.22em;color:var(--faint);margin-right:48px;
+}
+.marquee b{color:var(--orange);font-weight:500}
+@keyframes slide{to{transform:translateX(-50%)}}
+
+/* 功能 */
+section{padding:96px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:18px;margin-bottom:40px}
+.sec-head .no{font-family:var(--mono);font-size:13px;color:var(--orange);letter-spacing:.2em}
+.sec-head h2{font-family:var(--disp);font-weight:800;font-size:clamp(26px,4vw,38px);letter-spacing:.01em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{
+  background:var(--surface);border:1px solid rgba(255,255,255,.06);
+  border-radius:18px;padding:28px 26px;transition:.3s;position:relative;overflow:hidden;
+}
+.card:hover{transform:translateY(-4px);border-color:rgba(52,138,127,.5)}
+.card .ic{font-size:22px;margin-bottom:14px;display:block}
+.card h3{font-size:16px;font-weight:600;margin-bottom:8px}
+.card h3 em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--teal-hi);margin-left:8px;letter-spacing:.1em}
+.card p{font-size:13.5px;color:var(--dim)}
+.card::after{
+  content:attr(data-no);position:absolute;right:18px;top:14px;
+  font-family:var(--mono);font-size:11px;color:var(--faint);
+}
+
+/* 安装 */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.step{background:var(--surface);border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:26px}
+.step .n{
+  font-family:var(--mono);font-size:12px;color:var(--orange);letter-spacing:.2em;margin-bottom:12px;display:block;
+}
+.step p{font-size:14px;color:var(--dim)}
+.step code{
+  display:block;margin-top:12px;background:var(--base);border:1px solid rgba(255,255,255,.09);
+  border-radius:10px;padding:11px 14px;font-family:var(--mono);font-size:12.5px;color:var(--teal-hi);
+  overflow-x:auto;
+}
+
+/* iOS */
+.ios{
+  margin-top:96px;background:linear-gradient(135deg, rgba(52,138,127,.16), rgba(243,139,48,.1));
+  border:1px dashed rgba(52,138,127,.5);border-radius:22px;padding:44px 40px;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;
+}
+.ios h2{font-family:var(--disp);font-weight:800;font-size:clamp(22px,3vw,30px)}
+.ios p{color:var(--dim);font-size:14.5px;margin-top:6px}
+.ios .badge{
+  font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--orange);
+  border:1px solid rgba(243,139,48,.5);border-radius:999px;padding:10px 22px;white-space:nowrap;
+}
+
+/* 页脚 */
+footer{
+  margin-top:110px;padding:34px 0 46px;border-top:1px solid rgba(255,255,255,.07);
+  display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;
+}
+footer p{font-family:var(--mono);font-size:11.5px;color:var(--faint);letter-spacing:.06em}
+footer a{color:var(--dim);text-decoration:none;font-size:12.5px;font-family:var(--mono)}
+footer a:hover{color:var(--teal-hi)}
+
+@keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@media (max-width:640px){
+  h1{text-shadow:3px 3px 0 rgba(243,139,48,.85), 6px 6px 0 rgba(52,138,127,.5)}
+  .ios{padding:32px 24px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a class="mark" href="#"><img src="assets/logo.png" alt="PUNK2898"><span>PUNK2898</span></a>
+  <a class="gh" href="https://github.com/punk2898/PunkMusic" target="_blank" rel="noopener">GitHub ↗</a>
+</nav>
+
+<header class="hero">
+  <div class="kicker">FOR&nbsp;MAC&nbsp;·&nbsp;LOCAL&nbsp;FIRST&nbsp;·&nbsp;OPEN&nbsp;SOURCE</div>
+  <h1>PUNK<br>2898</h1>
+  <p class="sub"><b>私藏音乐，自己做主。</b>一个优雅的 Mac 本地音乐播放器——⌘K 搜一首歌，试听，收进私藏；封面墙、歌词舞台、菜单栏卡拉OK歌词，还有 iCloud 多设备同步。</p>
+  <div class="cta">
+    <a class="btn main" href="https://github.com/punk2898/PunkMusic/releases/latest/download/PunkMusic.dmg">⬇&nbsp; 下载 Mac 版</a>
+    <a class="btn alt" href="https://github.com/punk2898/PunkMusic/releases/latest" target="_blank" rel="noopener">全部版本</a>
+  </div>
+  <p class="req">macOS 13+ · Apple&nbsp;Silicon / Intel · 搜索下载需 <code>brew install yt-dlp</code></p>
+
+  <figure class="shot">
+    <span class="tag">v1.0.0 — 私藏墙</span>
+    <img src="assets/app.jpg" alt="Punk Music 应用截图：封面墙与播放条" loading="eager">
+  </figure>
+</header>
+
+<div class="marquee" aria-hidden="true">
+  <div class="inner">
+    <span>⌘K 搜歌 <b>→</b> 试听 <b>→</b> 下载</span><span>BILLBOARD HOT 100</span><span>SPOTIFY 全球榜</span><span>菜单栏歌词 <b>卡拉OK填色</b></span><span>iCLOUD 同步</span><span>AI 分歌单</span><span>歌词舞台</span><span>控制中心集成</span>
+    <span>⌘K 搜歌 <b>→</b> 试听 <b>→</b> 下载</span><span>BILLBOARD HOT 100</span><span>SPOTIFY 全球榜</span><span>菜单栏歌词 <b>卡拉OK填色</b></span><span>iCLOUD 同步</span><span>AI 分歌单</span><span>歌词舞台</span><span>控制中心集成</span>
+  </div>
+</div>
+
+<section id="features">
+  <div class="sec-head"><span class="no">01</span><h2>这玩意儿都会什么</h2></div>
+  <div class="grid">
+    <div class="card" data-no="A1"><span class="ic">⌘</span><h3>搜了就是你的<em>CMD+K</em></h3><p>按下 ⌘K，输入歌名，行内试听，点下载——自动嵌好标签和封面，落进你的私藏墙。</p></div>
+    <div class="card" data-no="A2"><span class="ic">📡</span><h3>发现页<em>CHARTS</em></h3><p>Billboard Hot 100、Spotify 全球榜、Deezer 全球榜，榜单行里直接试听，听顺耳就收。</p></div>
+    <div class="card" data-no="A3"><span class="ic">♪</span><h3>菜单栏歌词<em>KARAOKE</em></h3><p>状态栏实时滚歌词，主题色从左到右卡拉OK填色；鼠标挪上去变成播放控制。</p></div>
+    <div class="card" data-no="A4"><span class="ic">☁️</span><h3>iCloud 同步<em>SYNC</em></h3><p>曲库位置随你选：本机、iCloud 云盘、或任意文件夹。换电脑、iPhone 文件 app 里都在。</p></div>
+    <div class="card" data-no="A5"><span class="ic">✨</span><h3>AI 分歌单<em>CLAUDE</em></h3><p>一键把整个曲库交给本机 Claude，自动分进「深夜抒情」「工作专注」这些场景歌单。</p></div>
+    <div class="card" data-no="A6"><span class="ic">🎛</span><h3>系统级集成<em>NATIVE</em></h3><p>控制中心「正在播放」、媒体键、歌词舞台全页模式——原生 SwiftUI，没有一句 Electron。</p></div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="sec-head"><span class="no">02</span><h2>三步开张</h2></div>
+  <div class="steps">
+    <div class="step"><span class="n">STEP 01</span><p>下载 DMG，把 Punk Music 拖进「应用程序」。</p><code>打开即用，已签名公证</code></div>
+    <div class="step"><span class="n">STEP 02</span><p>装上搜索下载引擎 yt-dlp（只装一次）。</p><code>brew install yt-dlp</code></div>
+    <div class="step"><span class="n">STEP 03</span><p>⌘K 搜第一首歌，开始攒你的私藏墙。</p><code>设置 → 曲库位置 → iCloud ☁️</code></div>
+  </div>
+</section>
+
+<div class="ios">
+  <div>
+    <h2>iOS 版 · 酝酿中</h2>
+    <p>同一个 iCloud 曲库，装进口袋。敬请期待。</p>
+  </div>
+  <span class="badge">COMING&nbsp;SOON</span>
+</div>
+
+<footer>
+  <p>© 2026 PUNK2898 · 个人项目 · 下载功能仅限个人学习与欣赏，尊重音乐人版权</p>
+  <a href="https://github.com/punk2898/PunkMusic" target="_blank" rel="noopener">github.com/punk2898/PunkMusic ↗</a>
+</footer>
+
+</div>
+</body>
+</html>

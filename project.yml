@@ -1,0 +1,32 @@
+name: PunkMusic
+options:
+  bundleIdPrefix: com.punkmusic
+  deploymentTarget:
+    macOS: "13.0"
+targets:
+  PunkMusic:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.punkmusic.mac
+        PRODUCT_NAME: Punk Music
+        DEVELOPMENT_TEAM: R494546D74
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.9"
+        ENABLE_HARDENED_RUNTIME: YES
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Punk Music
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleIconFile: icon
+        LSApplicationCategoryType: public.app-category.music
+        NSHumanReadableCopyright: "私藏音乐播放器"

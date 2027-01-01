@@ -4,7 +4,6 @@ import SwiftUI
 struct WallView: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerController
-    @ObservedObject var acquire: AcquireService
     var selection: SidebarSection
     var onPlay: (Track, [Track]) -> Void
 
@@ -727,7 +726,9 @@ struct TidyButton: View {
             meta.refreshAll()
         } label: {
             HStack(spacing: 5) {
-                if meta.running {
+                if meta.filing {
+                    Text("AI 归类中…")
+                } else if meta.running {
                     Text("整理中 \(meta.done)/\(meta.total)")
                 } else {
                     Image(systemName: "wand.and.stars").font(.system(size: 10.5))
@@ -744,6 +745,6 @@ struct TidyButton: View {
         }
         .buttonStyle(.plain)
         .disabled(meta.running)
-        .help("用 iTunes 曲库刷新标题 / 歌手 / 专辑 / 曲风 / 高清封面")
+        .help("刷新歌曲信息和封面，再让 AI 把漏掉的歌归进歌单")
     }
 }

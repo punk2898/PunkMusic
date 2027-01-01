@@ -11,6 +11,8 @@ final class MetadataService: ObservableObject {
     @Published var running = false
     @Published var done = 0
     @Published var total = 0
+    /// 标签刷完后的 AI 归类阶段
+    @Published var filing = false
     @Published var summary: String?
 
     private static let taggedMark = "PUNK_TAGGED_V4"
@@ -33,6 +35,10 @@ final class MetadataService: ObservableObject {
         total = tracks.count
         summary = nil
         Task {
+            // 归类结果按文件名写回，改名前先等它结束
+            while AutoPlaylistService.shared.running {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
             var ok = 0, skipped = 0, missed = 0
             for track in tracks {
                 // 正在播的不动（文件被占用，改名会出怪事）
@@ -42,7 +48,12 @@ final class MetadataService: ObservableObject {
                     skipped += 1
                 } else if let m = await Self.search(for: track) {
                     do {
-                        try await Self.apply(m, to: track)
+                        let newURL = try await Self.apply(m, to: track)
+                        let old = track.id.lastPathComponent, new = newURL.lastPathComponent
+                        TagStore.playlists.rename(from: old, to: new)
+                        TagStore.categories.rename(from: old, to: new)
+                        VideoStore.shared.migrate(from: old, to: new)
+                        PlayerController.shared.renamed(from: track.id, to: newURL)
                         ok += 1
                     } catch {
                         missed += 1
@@ -53,9 +64,17 @@ final class MetadataService: ObservableObject {
                 done += 1
             }
             await LibraryStore.shared.scan()
+            filing = true
+            let filed = await AutoPlaylistService.shared.fileMissing()
+            filing = false
             var parts = ["✓ 刷新 \(ok)"]
             if skipped > 0 { parts.append("已整理 \(skipped)") }
             if missed > 0 { parts.append("没匹配上 \(missed)") }
+            if let filed {
+                if filed > 0 { parts.append("归类 \(filed)") }
+            } else {
+                parts.append("归类没成功")
+            }
             summary = parts.joined(separator: " · ")
             running = false
         }
@@ -106,7 +125,7 @@ final class MetadataService: ObservableObject {
                                         options: [.regularExpression, .caseInsensitive])
                     .trimmingCharacters(in: .whitespaces)
             }
-            .filter { $0.count >= 2 && $0.count <= 14 }
+            .filter(isUsableToken)
         // 括号里的连续中文串（≥2 字且不是说明性噪音）当歌名候选
         let cnNoise = "歌词|歌詞|音质|音質|官方|完整|高清|无损|無損|动态|動態|伴奏|现场|現場|演出|纯享|純享|主题曲|主題曲|神曲|首发|首發"
         for b in brackets {
@@ -123,7 +142,44 @@ final class MetadataService: ObservableObject {
         }
         var seen = Set<String>()
         return tokens.map(simplified)
-            .filter { $0.count >= 2 && $0.count <= 14 && seen.insert($0).inserted }
+            .filter { isUsableToken($0) && seen.insert($0).inserted }
+    }
+
+    /// 中文长串多半是宣传语；英文歌名歌手名本来就长，放宽
+    private nonisolated static func isUsableToken(_ s: String) -> Bool {
+        s.count >= 2 && s.count <= (longestChineseRun(s) == nil ? 45 : 14)
+    }
+
+    /// 只留文字和数字，用来比对两边写法不同的同一个名字
+    private nonisolated static func bare(_ s: String) -> String {
+        simplified(s).lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// 查到的歌必须歌名、全部歌手、时长都和原文件对得上。
+    /// 写回会改标签、封面和文件名，配错就找不回原来的信息，所以宁可漏配。
+    nonisolated static func matches(
+        name: String, artist: String, seconds: Double?,
+        original: String, originalSeconds: Double?
+    ) -> Bool {
+        let hay = bare(original)
+        let core = bare(name.replacingOccurrences(
+            of: "[\\(（\\[].*$|\\s(feat|ft)\\..*$", with: "",
+            options: [.regularExpression, .caseInsensitive]))
+        guard !core.isEmpty, hay.contains(core) else { return false }
+        let people = artist
+            .replacingOccurrences(of: "\\s*(&|,|、|，|/|\\bfeat\\.|\\bft\\.|\\bx\\b)\\s*", with: "\n",
+                                  options: [.regularExpression, .caseInsensitive])
+            .components(separatedBy: "\n").map(bare).filter { !$0.isEmpty }
+        guard !people.isEmpty, people.allSatisfy({ p in
+            if hay.contains(p) { return true }
+            guard let cn = longestChineseRun(p), cn.count >= 2 else { return false }
+            return hay.contains(cn)
+        }) else { return false }
+        // 合辑、串烧和一小时循环的标题里也会有歌名和歌手
+        if let a = seconds, let b = originalSeconds, a > 0, b > 0 {
+            guard b / a > 0.6, b / a < 1.6 else { return false }
+        }
+        return true
     }
 
     /// 最长连续中文串
@@ -155,6 +211,9 @@ final class MetadataService: ObservableObject {
         var seenTerm = Set<String>()
         terms = Array(terms.filter { seenTerm.insert($0).inserted }.prefix(6))
         let keys = tokens.map(norm)
+        let original = [track.title, track.artist,
+                        track.id.deletingPathExtension().lastPathComponent].joined(separator: " ")
+        let originalSeconds = try? await AVURLAsset(url: track.id).load(.duration).seconds
         // CN 区商店是空的；TW 优先拿中文元数据
         for term in terms {
             for country in ["TW", "HK", "US"] {
@@ -171,11 +230,14 @@ final class MetadataService: ObservableObject {
                       (resp as? HTTPURLResponse)?.statusCode == 200,
                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let results = obj["results"] as? [[String: Any]] else { continue }
-                // 任一词元和歌名互含才算对上，防错配
                 let valid = results.filter { r in
-                    guard let name = r["trackName"] as? String else { return false }
-                    let a = norm(name)
-                    return keys.contains { a.contains($0) || $0.contains(a) }
+                    guard let name = r["trackName"] as? String,
+                          let artist = r["artistName"] as? String else { return false }
+                    return matches(
+                        name: name, artist: artist,
+                        seconds: (r["trackTimeMillis"] as? Double).map { $0 / 1000 },
+                        original: original, originalSeconds: originalSeconds
+                    )
                 }
                 // 打分选原版：Live/精选集降权，歌名全等加分，同分取发行最早（≈原版专辑）
                 let liveNoise = "live|伴奏|instrumental|demo|remix|cover|翻唱|现场|現場"
@@ -227,7 +289,7 @@ final class MetadataService: ObservableObject {
         return it
     }
 
-    nonisolated static func apply(_ m: Match, to track: Track) async throws {
+    nonisolated static func apply(_ m: Match, to track: Track) async throws -> URL {
         var artworkData: Data?
         if let u = m.artworkURL {
             artworkData = try? await URLSession.shared.data(from: u).0
@@ -248,6 +310,10 @@ final class MetadataService: ObservableObject {
         if !m.genre.isEmpty { items.append(makeItem(.iTunesMetadataUserGenre, m.genre as NSString)) }
         if !m.year.isEmpty { items.append(makeItem(.iTunesMetadataReleaseDate, m.year as NSString)) }
         if let d = artworkData { items.append(makeItem(.iTunesMetadataCoverArt, d as NSData)) }
+        // export.metadata 会整体替换原标签，来源视频地址要自己带过去（详情页放视频用）
+        if let source = await sourceURL(of: asset) {
+            items.append(makeItem(.iTunesMetadataUserComment, source as NSString))
+        }
         export.metadata = items
         export.outputFileType = .m4a
         let tmp = track.id.deletingLastPathComponent()
@@ -279,5 +345,19 @@ final class MetadataService: ObservableObject {
             .appendingPathComponent(".lyrics", isDirectory: true)
             .appendingPathComponent(track.id.deletingPathExtension().lastPathComponent + ".lrc")
         try? fm.removeItem(at: lrc)
+        return newURL
+    }
+
+    private nonisolated static func sourceURL(of asset: AVURLAsset) async -> String? {
+        guard let meta = try? await asset.load(.metadata) else { return nil }
+        // 只认注释字段：简介里的链接可能是别的视频
+        for item in meta where item.identifier == .iTunesMetadataUserComment {
+            guard let v = try? await item.load(.stringValue),
+                  let r = v.range(
+                    of: "https?://(www\\.youtube\\.com/watch\\?v=|youtu\\.be/)[A-Za-z0-9_-]{11}",
+                    options: .regularExpression) else { continue }
+            return String(v[r])
+        }
+        return nil
     }
 }

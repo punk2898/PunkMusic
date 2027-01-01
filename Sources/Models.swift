@@ -101,6 +101,7 @@ final class LibraryStore: ObservableObject {
         guard let result else { return }
         for (url, img) in result.art { artworks[url] = img }
         tracks = result.tracks
+        AutoPlaylistService.shared.scheduleAuto()
     }
 
     private nonisolated static func loadLibrary(

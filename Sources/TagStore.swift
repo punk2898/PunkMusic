@@ -26,19 +26,32 @@ final class TagStore: ObservableObject {
         // iCloud 目录上的读取可能阻塞等授权，不能在主线程做
         let url = fileURL
         Task.detached(priority: .utility) { [weak self] in
-            guard let d = try? Data(contentsOf: url),
-                  let t = try? JSONDecoder().decode([String: [String]].self, from: d) else { return }
-            // 一次性迁移：标签名统一转简体（界面全简体）
-            let migrated = t.mapValues { list -> [String] in
-                var seen = Set<String>()
-                return list.map(\.simplifiedCN).filter { seen.insert($0).inserted }
+            var disk: [String: [String]] = [:]
+            if FileManager.default.fileExists(atPath: url.path) {
+                guard let d = try? Data(contentsOf: url),
+                      let t = try? JSONDecoder().decode([String: [String]].self, from: d) else { return }
+                disk = t
             }
-            await MainActor.run {
-                guard let self else { return }
-                self.tags = migrated
-                if migrated != t { self.save() }
-            }
+            await self?.finishLoading(disk)
         }
+    }
+
+    /// 磁盘内容已并入内存。读取失败时保持 false，自动归类据此避免盖掉原有歌单
+    private(set) var loaded = false
+
+    private func finishLoading(_ disk: [String: [String]]) {
+        // 一次性迁移：标签名统一转简体（界面全简体）
+        let migrated = disk.mapValues { list -> [String] in
+            var seen = Set<String>()
+            return list.map(\.simplifiedCN).filter { seen.insert($0).inserted }
+        }
+        // 读取是异步的，期间可能已有手动改动：两边取并集
+        let merged = migrated.merging(tags) { old, new in
+            old + new.filter { !old.contains($0) }
+        }
+        tags = merged
+        loaded = true
+        if merged != disk { save() }
     }
 
     private func save() {
@@ -55,9 +68,18 @@ final class TagStore: ObservableObject {
         tags[track.id.lastPathComponent] ?? []
     }
 
-    /// 整体替换（AI 自动分配用）
-    func replaceAll(_ byFile: [String: [String]]) {
-        tags = byFile
+    /// 只给还没有标签的歌补上（AI 归类用）；期间用户手动归过的不覆盖
+    func fill(_ list: [String], forFile key: String) {
+        guard !list.isEmpty, (tags[key] ?? []).isEmpty else { return }
+        tags[key] = list
+        save()
+    }
+
+    /// 标签按文件名记录，「整理」改名后要跟着搬，否则歌会掉出歌单
+    func rename(from old: String, to new: String) {
+        guard old != new, let list = tags.removeValue(forKey: old) else { return }
+        let existing = tags[new] ?? []
+        tags[new] = existing + list.filter { !existing.contains($0) }
         save()
     }
 

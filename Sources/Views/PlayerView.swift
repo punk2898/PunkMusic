@@ -1,18 +1,37 @@
 import SwiftUI
 
-/// 播放态 · 黑胶舞台：左半黑胶唱片居中旋转，右半歌名+歌词，控制条沿用底部播放条
+/// 播放态 · 黑胶舞台：左半黑胶唱片居中旋转（可切成视频），右半歌名+歌词，控制条沿用底部播放条
 struct PlayerView: View {
     @ObservedObject var player: PlayerController
     let artwork: NSImage?
     var goWall: () -> Void
 
+    @StateObject private var video = VideoSession()
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let track = player.current {
                 HStack(spacing: 0) {
-                    // 左半：黑胶唱片，区域内居中
-                    VinylDisc(track: track, artwork: artwork, spinning: player.isPlaying)
+                    // 左半：黑胶唱片 / 视频，区域内居中
+                    ZStack(alignment: .top) {
+                        Group {
+                            if video.isActive {
+                                VideoStage(session: video)
+                                    .padding(.horizontal, 40)
+                            } else {
+                                VinylDisc(track: track, artwork: artwork, spinning: player.isPlaying)
+                            }
+                        }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        StageSwitch(
+                            video: video.isActive,
+                            showDisc: { video.leave(resume: true) },
+                            showVideo: { video.enter(track) }
+                        )
+                        .frame(height: 30)
+                        .padding(.top, 14)
+                    }
 
                     // 右半：歌名 + 歌手 + 歌词
                     VStack(alignment: .leading, spacing: 0) {
@@ -26,7 +45,9 @@ struct PlayerView: View {
                             .lineLimit(1)
                             .padding(.top, 7)
 
-                        LyricStage(player: player, track: track)
+                        // 放原始来源视频时歌词跟视频走
+                        LyricStage(clock: video.inSync && !player.isPlaying ? video.clock : player.clock,
+                                   track: track)
                             .padding(.top, 26)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -53,6 +74,7 @@ struct PlayerView: View {
             .padding(.top, 14)
         }
         .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .onDisappear { video.leave(resume: false) }
     }
 }
 
@@ -153,11 +175,12 @@ struct ControlButton: View {
 }
 
 struct ProgressBar: View {
-    @ObservedObject var player: PlayerController
+    let player: PlayerController
+    @ObservedObject private var clock = PlayerController.shared.clock
 
     var body: some View {
         GeometryReader { geo in
-            let ratio = player.duration > 0 ? player.progress / player.duration : 0
+            let ratio = clock.duration > 0 ? clock.progress / clock.duration : 0
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12)).frame(height: 3)
                 Capsule().fill(Color.white.opacity(0.85))
@@ -182,7 +205,7 @@ struct ProgressBar: View {
 
 /// 歌词舞台：当前句大号白字，前后句按距离渐隐
 struct LyricStage: View {
-    @ObservedObject var player: PlayerController
+    @ObservedObject var clock: PlaybackClock
     let track: Track
 
     @State private var lines: [LyricLine] = []
@@ -190,7 +213,7 @@ struct LyricStage: View {
 
     private var currentIndex: Int {
         var idx = -1
-        for (i, l) in lines.enumerated() where l.time <= player.progress + 0.3 {
+        for (i, l) in lines.enumerated() where l.time <= clock.progress + 0.3 {
             idx = i
         }
         return idx

@@ -35,6 +35,7 @@ final class StatusBarController {
 /// 状态栏内容：无歌 → 音符；播放中 → 歌词/歌名；悬停 → 上一曲/播放/下一曲/主窗
 struct StatusBarWidget: View {
     @ObservedObject var player = PlayerController.shared
+    @ObservedObject private var clock = PlayerController.shared.clock
     @State private var hovering = false
     @State private var lines: [LyricLine] = []
 
@@ -81,14 +82,14 @@ struct StatusBarWidget: View {
 
     /// 当前歌词行 + 行内进度（0~1，驱动卡拉 OK 填色）
     private var lyricState: (text: String, ratio: Double)? {
-        guard let i = lines.lastIndex(where: { $0.time <= player.progress + 0.3 }),
+        guard let i = lines.lastIndex(where: { $0.time <= clock.progress + 0.3 }),
               !lines[i].text.isEmpty else { return nil }
         let start = lines[i].time
         let end = i + 1 < lines.count
             ? lines[i + 1].time
-            : max(player.duration, start + 5)
+            : max(clock.duration, start + 5)
         let ratio = end > start
-            ? min(max((player.progress + 0.3 - start) / (end - start), 0), 1)
+            ? min(max((clock.progress + 0.3 - start) / (end - start), 0), 1)
             : 0
         return (lines[i].text.simplifiedCN, ratio)
     }
@@ -176,6 +177,7 @@ final class MiniPanelController {
 
 struct MiniPlayerView: View {
     @ObservedObject var player = PlayerController.shared
+    @ObservedObject private var clock = PlayerController.shared.clock
     @ObservedObject var library = LibraryStore.shared
     @State private var hovering = false
 
@@ -234,7 +236,7 @@ struct MiniPlayerView: View {
                     .fill(Color.punkElevated.opacity(0.97))
                 // 底部细进度线
                 GeometryReader { geo in
-                    let ratio = player.duration > 0 ? player.progress / player.duration : 0
+                    let ratio = clock.duration > 0 ? clock.progress / clock.duration : 0
                     Capsule()
                         .fill(Color.punkTeal)
                         .frame(width: max(0, (geo.size.width - 24) * ratio), height: 2)

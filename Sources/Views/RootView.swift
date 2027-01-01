@@ -44,7 +44,6 @@ struct RootView: View {
                                 WallView(
                                     library: library,
                                     player: player,
-                                    acquire: acquire,
                                     selection: selection,
                                     onPlay: { track, queue in play(track, queue: queue) }
                                 )
@@ -73,11 +72,6 @@ struct RootView: View {
         }
         .ignoresSafeArea()
         .onAppear(perform: installKeyMonitor)
-        .onReceive(NotificationCenter.default.publisher(for: .punkPlayRequest)) { note in
-            if let track = note.object as? Track {
-                play(track, queue: nil)
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .punkSearch)) { note in
             if let q = note.object as? String {
                 acquire.pendingQuery = q
@@ -112,8 +106,8 @@ struct RootView: View {
         .animation(.easeInOut(duration: 1.2), value: ambient)
     }
 
-    private func play(_ track: Track, queue: [Track]?) {
-        player.play(track, queue: queue ?? library.tracks, artwork: library.artworks[track.id])
+    private func play(_ track: Track, queue: [Track]) {
+        player.play(track, queue: queue, artwork: library.artworks[track.id])
     }
 
     private func updateAmbient() {
@@ -126,6 +120,7 @@ struct RootView: View {
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if VideoSession.handleKey(event) { return nil }
             let isTyping = NSApp.keyWindow?.firstResponder is NSTextView
             if event.keyCode == 53 { // esc
                 if searchOpen {
@@ -211,7 +206,7 @@ struct Sidebar: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles").font(.system(size: 10))
-                    Text(auto.running ? "AI 分配中…" : (auto.summary ?? "AI 分歌单"))
+                    Text(auto.running ? "AI 归类中…" : (auto.summary ?? "AI 分歌单"))
                 }
                 .font(.system(size: 11))
                 .foregroundColor(auto.running ? .punkTeal : .punkText.opacity(0.5))
@@ -339,6 +334,7 @@ struct TopSearchBar: View {
 
 struct PlayerBar: View {
     @ObservedObject var player: PlayerController
+    @ObservedObject private var clock = PlayerController.shared.clock
     let artwork: NSImage?
     var expand: () -> Void
 
@@ -385,9 +381,9 @@ struct PlayerBar: View {
             }
 
             HStack(spacing: 10) {
-                Text(fmt(player.progress))
+                Text(fmt(clock.progress))
                 ProgressBar(player: player)
-                Text(fmt(player.duration))
+                Text(fmt(clock.duration))
             }
             .font(.system(size: 10.5))
             .foregroundColor(.punkText.opacity(0.4))

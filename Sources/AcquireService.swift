@@ -39,7 +39,7 @@ final class AcquireService: ObservableObject {
         return brewPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    private nonisolated static func makeProcess(_ args: [String]) -> Process? {
+    nonisolated static func makeProcess(_ args: [String]) -> Process? {
         guard let tool = ytdlp else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
@@ -91,7 +91,7 @@ final class AcquireService: ObservableObject {
         try? p.run()
     }
 
-    private nonisolated static func parseResult(_ d: [String: Any]) -> SearchResult? {
+    nonisolated static func parseResult(_ d: [String: Any]) -> SearchResult? {
         guard let vid = d["id"] as? String,
               let title = d["title"] as? String else { return nil }
         let dur = (d["duration"] as? Double) ?? 0
@@ -172,7 +172,7 @@ final class AcquireService: ObservableObject {
     }
 
     /// 同步跑 yt-dlp，按行解析 JSON（只在后台线程调用）
-    private nonisolated static func jsonLines(_ args: [String]) -> [[String: Any]] {
+    nonisolated static func jsonLines(_ args: [String]) -> [[String: Any]] {
         rawLines(args).compactMap {
             try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
         }

@@ -3,6 +3,15 @@ import AVFoundation
 import MediaPlayer
 import AppKit
 
+/// 高频播放进度单独一个对象：只有进度条/歌词这类需要跳动的小视图观察它。
+/// 若挂在 PlayerController 上，每 0.25s 的 tick 会重绘整面封面墙，
+/// 正打开的右键菜单会被反复刷新（表现为菜单闪烁、无法选中）。
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published var progress: Double = 0
+    @Published var duration: Double = 0
+}
+
 /// 播放控制：AVPlayer + 系统「正在播放」集成（控制中心 / 媒体键）
 @MainActor
 final class PlayerController: ObservableObject {
@@ -10,8 +19,9 @@ final class PlayerController: ObservableObject {
 
     @Published var current: Track?
     @Published var isPlaying = false
-    @Published var progress: Double = 0
-    @Published var duration: Double = 0
+    let clock = PlaybackClock()
+    var progress: Double { clock.progress }
+    var duration: Double { clock.duration }
     @Published var volume: Float = 1 {
         didSet { player.volume = volume }
     }
@@ -20,6 +30,8 @@ final class PlayerController: ObservableObject {
     private var queue: [Track] = []
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    /// 详情页正在放视频：切歌时音乐只装载不出声，由视频接着播
+    var videoOnStage = false
 
     init() {
         timeObserver = player.addPeriodicTimeObserver(
@@ -28,9 +40,9 @@ final class PlayerController: ObservableObject {
         ) { [weak self] time in
             Task { @MainActor in
                 guard let self else { return }
-                self.progress = time.seconds
+                self.clock.progress = time.seconds
                 if let d = self.player.currentItem?.duration.seconds, d.isFinite {
-                    self.duration = d
+                    self.clock.duration = d
                 }
                 self.pushNowPlayingElapsed()
             }
@@ -50,6 +62,10 @@ final class PlayerController: ObservableObject {
         history.removeAll { $0 == name }
         history.append(name)
         if history.count > 50 { history.removeFirst(history.count - 50) }
+        saveHistory()
+    }
+
+    private func saveHistory() {
         if let d = try? JSONEncoder().encode(history) {
             try? d.write(to: Self.historyURL)
         }
@@ -67,6 +83,8 @@ final class PlayerController: ObservableObject {
 
     func play(_ track: Track, queue list: [Track], artwork: NSImage?) {
         queue = list
+        clock.progress = 0
+        clock.duration = 0
         current = track
         record(track)
         if let end = endObserver { NotificationCenter.default.removeObserver(end) }
@@ -77,9 +95,15 @@ final class PlayerController: ObservableObject {
             Task { @MainActor in self?.skip(1) }
         }
         player.replaceCurrentItem(with: item)
-        player.play()
-        isPlaying = true
         pushNowPlayingInfo(track: track, artwork: artwork)
+        if videoOnStage {
+            player.pause()
+            if isPlaying { isPlaying = false }
+            MPNowPlayingInfoCenter.default().playbackState = .paused
+        } else {
+            player.play()
+            isPlaying = true
+        }
     }
 
     func toggle() {
@@ -95,16 +119,47 @@ final class PlayerController: ObservableObject {
     }
 
     func skip(_ dir: Int) {
-        guard let cur = current, !queue.isEmpty,
-              let idx = queue.firstIndex(of: cur) else { return }
-        let next = queue[(idx + dir + queue.count) % queue.count]
-        NotificationCenter.default.post(name: .punkPlayRequest, object: next)
+        guard let (next, list) = neighbor(dir) else { return }
+        play(next, queue: list, artwork: LibraryStore.shared.artworks[next.id])
+    }
+
+    /// 队列里的上一首 / 下一首。只有一首的队列（试听、某歌手仅一首）接到整个曲库，免得原地循环
+    func neighbor(_ dir: Int) -> (track: Track, queue: [Track])? {
+        guard let cur = current else { return nil }
+        let list = queue.count > 1 && queue.contains(cur) ? queue : LibraryStore.shared.tracks
+        guard !list.isEmpty else { return nil }
+        let n = list.count
+        let start = list.firstIndex(of: cur) ?? (dir > 0 ? -1 : 0)
+        for step in 1...n {
+            let t = list[((start + dir * step) % n + n) % n]
+            // 播放期间可能被删掉的文件直接跳过，不然会卡在一首放不出来的歌上
+            if FileManager.default.fileExists(atPath: t.id.path) { return (t, list) }
+        }
+        return nil
+    }
+
+    /// 「整理」改了文件名：队列和最近播放跟着换成新文件
+    func renamed(from old: URL, to new: URL) {
+        queue = queue.map { t in
+            guard t.id == old else { return t }
+            return Track(id: new, title: t.title, artist: t.artist, album: t.album,
+                         genre: t.genre, addedAt: t.addedAt)
+        }
+        if let i = history.firstIndex(of: old.lastPathComponent) {
+            history[i] = new.lastPathComponent
+            saveHistory()
+        }
     }
 
     func seek(to ratio: Double) {
         guard duration.isFinite, duration > 0 else { return }
         player.seek(to: CMTime(seconds: ratio * duration, preferredTimescale: 600))
         lastPushedSecond = -1   // 让下一个 tick 立即同步系统进度
+    }
+
+    func seek(toSeconds s: Double) {
+        player.seek(to: CMTime(seconds: max(0, s), preferredTimescale: 600))
+        lastPushedSecond = -1
     }
 
     // MARK: 系统集成
@@ -175,8 +230,6 @@ final class PlayerController: ObservableObject {
 }
 
 extension Notification.Name {
-    /// 播放请求（带 Track），由 RootView 统一处理以便携带封面与队列
-    static let punkPlayRequest = Notification.Name("punkPlayRequest")
     /// 以某首歌为种子找相似（带 Track），RootView 打开 ⌘K 并定向推荐
     static let punkFindSimilar = Notification.Name("punkFindSimilar")
     /// 打开 ⌘K 并直接搜索（带 String 关键词）
